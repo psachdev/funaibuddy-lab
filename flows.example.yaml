@@ -28,6 +28,7 @@ projects:
       - [python, -m, venv, .venv]
       - [.venv/bin/pip, install, -r, ../sec_data_downloader/requirements.txt]
       - [.venv/bin/pip, install, -r, requirements.txt, pytest]
+      - [.venv/bin/pip, install, -r, requirements-retrieval.txt]   # Module 3: local embedding model
     flows:
       digest:
         description: Print the full morning note from the local logs (no network, no AI).
@@ -86,6 +87,39 @@ projects:
           - [git, log, --oneline, "-3"]
         timeout: 300
         uses_secrets: false
+      fetch-filings:
+        description: Module 3 — download the public filings listed in retrieval/documents.json (skips ones already on disk).
+        command: [.venv/bin/python, fetch_filing.py]
+        timeout: 600                     # uses SEC_USER_AGENT from the secrets file
+      retrieve-words:
+        description: Module 3 — run the retrieval experiment with exact-word search only (no model, no network).
+        command: [.venv/bin/python, retrieve.py, --no-meaning]
+        timeout: 600
+        uses_secrets: false
+      retrieve:
+        description: Module 3 — the full retrieval experiment (4 cuttings x 3 searches x filter on/off). First run downloads a 130 MB model.
+        command: [.venv/bin/python, retrieve.py]
+        timeout: 1800
+        uses_secrets: false
+      retrieve-show:
+        description: Module 3 — show the top 3 chunks for one answer-key question, every method.
+        command: [.venv/bin/python, retrieve.py, --show, "{qid}"]
+        params:
+          qid: {pattern: "q[0-9]{2}", description: "Question id from the answer key, e.g. q02"}
+        timeout: 1800
+        uses_secrets: false
+      retrieve-find:
+        description: Module 3 — print every chunk of one document containing a phrase (for writing the answer key).
+        command: [.venv/bin/python, retrieve.py, --find, "{phrase}", --doc, "{doc}"]
+        params:
+          phrase: {pattern: "[A-Za-z0-9][A-Za-z0-9 %.,'$()-]{1,59}", description: "Words to look for, e.g. adjusted EBITDA margin"}
+          doc: {pattern: "[a-z0-9][a-z0-9-]{2,39}", description: "Document id from retrieval/documents.json"}
+        timeout: 300
+        uses_secrets: false
+      retrieve-read:
+        description: Module 3 — the AI reads only the winning chunk per question and must quote it (uses DeepSeek, a few cents).
+        command: [.venv/bin/python, retrieve.py, --read]
+        timeout: 1800
       git-status:
         description: Show which files changed on the server since the last pull.
         command: [git, status, --short, --branch]
