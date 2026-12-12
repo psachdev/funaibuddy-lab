@@ -72,6 +72,15 @@ lab restart
 lab schedules
 ```
 
+The example file already holds the Thesis Drift Monitor's flows: the nightly
+check from Module 2, and the Module 3 retrieval flows (`fetch-filings`,
+`retrieve-words`, `retrieve`, `retrieve-show`, `retrieve-find`,
+`retrieve-read`). Changing `flows.example.yaml` does not change a running
+server. To pick up new flows, copy them into `/srv/lab/flows.yaml`, then run
+`lab check`, `lab restart`, and `lab project-setup thesis-monitor` if the
+project's setup steps changed (Module 3 adds one, which installs
+`requirements-retrieval.txt`).
+
 ## Everyday upkeep
 
 `lab status`, `lab doctor`, `lab logs`, `lab audit`, `lab update`,
