@@ -23,6 +23,7 @@ projects:
         description: DeepSeek API key (used only by the capture and audit flows)
       - name: SEC_USER_AGENT
         description: 'Your name and email, as the SEC asks, e.g. Jane Doe jane@example.com'
+    inbox: sources                     # add_source may save new .txt files here, and nowhere else
     deny_read: [sources, "*.pdf", data/theses.real, data/theses.raw, "data/portfolio.real.json"]
     setup:
       - [python, -m, venv, .venv]
@@ -71,7 +72,7 @@ projects:
         params:
           ticker: {pattern: "[A-Z]{1,5}", description: "Stock ticker, e.g. STRL"}
           price: {pattern: "[0-9]{1,6}(\\.[0-9]{1,4})?", description: "Latest closing price"}
-          file: {pattern: "sources/[A-Za-z0-9 _.()-]{1,120}\\.pdf", description: "A PDF inside the private sources folder"}
+          file: {pattern: "sources/[A-Za-z0-9 _.()-]{1,120}\\.(pdf|txt)", description: "A PDF or text file inside the private sources folder"}
         timeout: 900
       audit:
         description: Module 1 — AI double-check of every kill criterion for one ticker.

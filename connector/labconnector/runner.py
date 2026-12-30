@@ -6,6 +6,7 @@ Rules enforced here:
   * secrets reach a flow through its environment and are scrubbed from output
   * file reads cannot leave the project folder or touch secret-looking files
   * one flow at a time per project, each with a hard time limit
+  * the only write: add_source creates new .txt files in one folder named in flows.yaml
 """
 from __future__ import annotations
 
@@ -13,6 +14,7 @@ import fcntl
 import fnmatch
 import json
 import os
+import re
 import signal
 import subprocess
 import threading
@@ -25,6 +27,9 @@ from .config import PLACEHOLDER_RE, Flow, Project
 
 MAX_OUTPUT_CHARS = 30_000
 MAX_READ_BYTES = 200_000
+MAX_SOURCE_BYTES = 200_000  # one article; far more than any single research note
+MAX_SOURCE_FILES = 500  # with the size limit, uploads can never fill the disk
+SOURCE_NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9 _.()-]{0,115}\.txt")
 ALWAYS_DENY = (".env", ".env.*", "*.key", "*.pem", "id_rsa*", "id_ed25519*", ".git")
 BASE_ENV_KEYS = ("PATH", "LANG", "LC_ALL", "TZ", "HOME", "TMPDIR")
 
@@ -263,6 +268,49 @@ class Runner:
         data = json.loads(path.read_text())
         data["finished_at"] = time.strftime("%Y-%m-%d %H:%M:%S %Z", time.localtime(path.stat().st_mtime))
         return data
+
+    # ---- the one write -------------------------------------------------
+    def add_source(self, project: str, name: str, text: str) -> dict:
+        """Create one new text file in the project's upload folder. Never replaces or deletes."""
+        proj = self.project(project)
+        if not proj.inbox:
+            raise FlowError(f"uploads are off for '{project}'; the owner turns them on with 'inbox' in flows.yaml")
+        if not SOURCE_NAME_RE.fullmatch(name):
+            raise FlowError("the name must end in .txt and use only letters, digits, spaces and _ . ( ) -")
+        if not text.strip():
+            raise FlowError("the text is empty")
+        if any(ord(c) < 32 and c not in "\t\n\r" for c in text):
+            raise FlowError("that is not plain text")
+        try:
+            data = text.encode("utf-8")
+        except UnicodeEncodeError:
+            raise FlowError("that is not plain text") from None
+        if len(data) > MAX_SOURCE_BYTES:
+            raise FlowError(f"too long: {len(data):,} bytes, the limit is {MAX_SOURCE_BYTES:,}")
+        root = self.root(project)
+        if not root.is_dir():
+            raise FlowError(f"project folder is missing; run 'lab project-setup {project}' on the server")
+        folder = root / proj.inbox
+        if folder.is_symlink():
+            raise FlowError("the upload folder is a link, not a real folder")
+        try:
+            folder.mkdir(exist_ok=True)
+            if sum(1 for _ in folder.iterdir()) >= MAX_SOURCE_FILES:
+                raise FlowError(f"the upload folder already holds {MAX_SOURCE_FILES} files; clear some on the server")
+            # O_EXCL: fails if anything has that name, a link included. No check-then-write gap.
+            fd = os.open(folder / name, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        except FileExistsError:
+            raise FlowError("a file with that name already exists; uploads never replace a file") from None
+        except OSError as exc:
+            raise FlowError(f"could not save the file: {exc.strerror}") from None
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+        # On the record like any flow run, so the security report shows it. The text is not logged.
+        job = Job(id=uuid.uuid4().hex[:12], project=project, flow="add_source",
+                  params={"name": name, "bytes": str(len(data))}, exit_code=0, status="ok")
+        job.finished = job.started
+        self._record(job)
+        return {"saved": f"{proj.inbox}/{name}", "characters": len(text), "bytes": len(data)}
 
     # ---- files (read only) ---------------------------------------------
     def list_files(self, project: str, rel: str = "") -> list[str]:
