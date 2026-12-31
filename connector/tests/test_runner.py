@@ -333,3 +333,13 @@ def test_add_source_is_offered_as_a_tool(inbox):
 
     names = {t.name for t in asyncio.run(build_server(inbox).list_tools())}
     assert "add_source" in names
+
+
+def test_example_config_has_the_module_4_exam():
+    flows = load_config(Path(__file__).resolve().parents[2] / "flows.example.yaml")["thesis-monitor"].flows
+    assert build_steps(flows["exam"], {})[0][1:] == ["exam.py", "--runs", "1", "--model", "deepseek-v4-pro"]
+    assert build_steps(flows["exam-one"], {"qid": "t05"})[0][3] == "t05"
+    for flow, bad in (("exam", {"runs": "9"}), ("exam", {"model": "gpt"}), ("exam-one", {"qid": "t16"}), ("exam-one", {})):
+        with pytest.raises(FlowError):
+            build_steps(flows[flow], bad)
+    assert not flows["exam-check"].uses_secrets

@@ -121,6 +121,25 @@ projects:
         description: Module 3 — the AI reads only the winning chunk per question and must quote it (uses DeepSeek, a few cents).
         command: [.venv/bin/python, retrieve.py, --read]
         timeout: 1800
+      exam-check:
+        description: Module 4 — work out the exam's answer key again (no AI, free).
+        command: [.venv/bin/python, exam.py, --check]
+        timeout: 60
+        uses_secrets: false
+      exam:
+        description: Module 4 — 15 questions, with and without the calculator, with and without thinking time (uses DeepSeek; prints the cost).
+        command: [.venv/bin/python, exam.py, --runs, "{runs}", --model, "{model}"]
+        params:
+          runs: {pattern: "[1-3]", default: "1", description: "How many times to repeat the whole exam, 1 to 3"}
+          model: {pattern: "deepseek-(v4-pro|flash)", default: "deepseek-v4-pro", description: "Which DeepSeek model takes the exam"}
+        timeout: 3600
+      exam-one:
+        description: Module 4 — one question, four ways, with every calculation the AI asked for (uses DeepSeek, about a cent).
+        command: [.venv/bin/python, exam.py, --only, "{qid}", --details, --model, "{model}"]
+        params:
+          qid: {pattern: "t(0[1-9]|1[0-5])", description: "Question id, t01 to t15"}
+          model: {pattern: "deepseek-(v4-pro|flash)", default: "deepseek-v4-pro", description: "Which DeepSeek model answers"}
+        timeout: 900
       git-status:
         description: Show which files changed on the server since the last pull.
         command: [git, status, --short, --branch]
