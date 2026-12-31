@@ -16,6 +16,7 @@ Read this before trusting the lab with a key that costs money.
 | Fixed flow menu, parameters matched against patterns, no shell | Command injection and "run anything" misuse |
 | Secrets passed by environment, scrubbed from output and file reads | A key being printed back into a chat |
 | File reads fenced to the project folder; `.env`, key files, `.git` and your private folders blocked; symbolic links resolved first | Reading secrets or paid research through the file tool |
+| Uploads (`add_source`) off unless `flows.yaml` names a folder; new `.txt` files only, never replaced or deleted, 200 KB each, 500 files at most; recorded in the audit log | The connector being used to change code, overwrite data or fill the disk |
 | Container runs as an unprivileged user, read-only system, no extra capabilities, memory and process limits | A bug in a script damaging the server |
 | One run at a time per project, hard time limit per flow | Runaway or overlapping jobs |
 | Audit log of every run; automatic security updates | Not noticing what happened; known holes staying open |
@@ -49,6 +50,10 @@ Rotate the connector token every 90 days, or at once if it may have leaked:
   trust on the menu.
 - **Your hosting company.** They can read the disk. Do not store anything you
   could not bear them seeing.
+- **Misleading uploads.** Someone holding your real token could add a text file
+  for a flow to read. It cannot run, but a flow that sends it to an AI would
+  read it. The security report lists every upload, so check for ones you did
+  not ask for.
 - **Spending.** A flow that calls a paid AI service spends real money each time
   it runs. Set a spending limit with that service.
 

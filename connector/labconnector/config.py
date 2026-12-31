@@ -5,6 +5,7 @@ cannot be run, and a parameter that does not match its pattern is refused.
 """
 from __future__ import annotations
 
+import fnmatch
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -49,6 +50,7 @@ class Project:
     env_keys: tuple[tuple[str, str], ...] = ()
     setup: tuple[tuple[str, ...], ...] = ()
     deny_read: tuple[str, ...] = ()
+    inbox: str | None = None  # the one folder add_source may write to; None = uploads off
     flows: dict[str, Flow] = field(default_factory=dict)
 
 
@@ -62,6 +64,17 @@ def _rel_dir(value: str, where: str) -> str:
     p = Path(value)
     if p.is_absolute() or ".." in p.parts or not value.strip():
         raise ConfigError(f"{where}: must be a plain relative folder name")
+    return value
+
+
+def _inbox(value, deny_read: tuple[str, ...], where: str) -> str | None:
+    """The upload folder: one plain folder name that the file-reading tool may not open."""
+    if value is None:
+        return None
+    if not isinstance(value, str) or not NAME_RE.match(value):
+        raise ConfigError(f"{where}: must be a single plain folder name, such as 'sources'")
+    if not any(fnmatch.fnmatch(value, pat) for pat in deny_read):
+        raise ConfigError(f"{where}: list '{value}' under deny_read too, so uploads stay private")
     return value
 
 
@@ -138,6 +151,7 @@ def load_config(path: str | Path) -> dict[str, Project]:
             ),
             setup=tuple(_command(s, f"{pname}.setup") for s in (raw.get("setup") or [])),
             deny_read=tuple(raw.get("deny_read") or ()),
+            inbox=_inbox(raw.get("inbox"), tuple(raw.get("deny_read") or ()), f"{pname}.inbox"),
             flows=flows,
         )
     return projects

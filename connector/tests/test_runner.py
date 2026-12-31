@@ -210,3 +210,126 @@ def test_security_report_reads_old_audit_lines_without_epoch(tmp_path):
     stamp = time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime(time.time() - 600))
     (tmp_path / "audit.jsonl").write_text('{"project":"p","flow":"f","status":"ok","at":"%s"}\n' % stamp)
     assert build_report(tmp_path)["flow_runs"]["total"] == 1
+
+
+# ---- uploads -------------------------------------------------------------
+
+@pytest.fixture
+def inbox(tmp_path, runner):
+    """The same project with uploads switched on."""
+    on = YAML.replace("    deny_read:", "    inbox: sources\n    deny_read:")
+    (tmp_path / "on.yaml").write_text(on)
+    return Runner(load_config(tmp_path / "on.yaml"), runner.projects_dir, runner.secrets_dir, runner.logs_dir)
+
+
+def test_uploads_are_off_unless_switched_on(runner):
+    with pytest.raises(FlowError, match="uploads are off"):
+        runner.add_source("demo", "a.txt", "hello")
+
+
+def test_upload_saves_exactly_what_was_sent(inbox):
+    text = "Café – “quoted”\r\nsecond line\n"
+    result = inbox.add_source("demo", "BWXT_Fool_article_2026-12-23.txt", text)
+    saved = inbox.root("demo") / result["saved"]
+    assert saved.read_bytes() == text.encode()
+    assert saved.stat().st_mode & 0o777 == 0o600
+
+
+def test_upload_creates_the_folder_when_missing(inbox):
+    import shutil
+
+    shutil.rmtree(inbox.root("demo") / "sources")
+    inbox.add_source("demo", "a.txt", "hello")
+    assert (inbox.root("demo") / "sources/a.txt").read_text() == "hello"
+
+
+def test_upload_never_replaces_a_file(inbox):
+    with pytest.raises(FlowError, match="already exists"):
+        inbox.add_source("demo", "paid.txt", "new")
+    assert (inbox.root("demo") / "sources/paid.txt").read_text() == "paid research"
+
+
+@pytest.mark.parametrize("name", [
+    "../evil.txt", "/etc/evil.txt", "sub/evil.txt", "..\\evil.txt", ".hidden.txt", "run.py", "run.sh",
+    "note.txt.py", "note", "", ".txt", "a\n.txt", "a.txt\n", "a\x00.txt", "x" * 200 + ".txt", "-rf.txt",
+])
+def test_upload_refuses_bad_names(inbox, name):
+    before = sorted(p.name for p in inbox.root("demo").rglob("*"))
+    with pytest.raises(FlowError):
+        inbox.add_source("demo", name, "hello")
+    assert sorted(p.name for p in inbox.root("demo").rglob("*")) == before
+
+
+@pytest.mark.parametrize("text", ["", "  \n ", "a\x00b", "a\x1b[31mb", "\ud800", "x" * 200_001, "é" * 100_001])
+def test_upload_refuses_bad_text(inbox, text):
+    with pytest.raises(FlowError):
+        inbox.add_source("demo", "a.txt", text)
+    assert not (inbox.root("demo") / "sources/a.txt").exists()
+
+
+def test_upload_does_not_follow_links(inbox, tmp_path):
+    outside = tmp_path / "outside.txt"
+    (inbox.root("demo") / "sources/link.txt").symlink_to(outside)
+    (inbox.root("demo") / "sources/dangling.txt").symlink_to(tmp_path / "new.txt")
+    for name in ("link.txt", "dangling.txt"):
+        with pytest.raises(FlowError):
+            inbox.add_source("demo", name, "hello")
+    assert outside.read_text() == "outside" and not (tmp_path / "new.txt").exists()
+
+
+def test_upload_refuses_a_linked_folder(inbox, tmp_path):
+    import shutil
+
+    shutil.rmtree(inbox.root("demo") / "sources")
+    (tmp_path / "elsewhere").mkdir()
+    (inbox.root("demo") / "sources").symlink_to(tmp_path / "elsewhere")
+    with pytest.raises(FlowError):
+        inbox.add_source("demo", "a.txt", "hello")
+    assert not list((tmp_path / "elsewhere").iterdir())
+
+
+def test_uploads_cannot_fill_the_disk(inbox, monkeypatch):
+    monkeypatch.setattr("labconnector.runner.MAX_SOURCE_FILES", 2)  # paid.txt is already there
+    inbox.add_source("demo", "a.txt", "hello")
+    with pytest.raises(FlowError, match="already holds"):
+        inbox.add_source("demo", "b.txt", "hello")
+
+
+def test_an_upload_stays_private_and_is_on_the_record(inbox):
+    from labconnector.security import build_report
+
+    inbox.add_source("demo", "a.txt", "private words")
+    with pytest.raises(FlowError):
+        inbox.read_file("demo", "sources/a.txt")
+    assert "private words" not in (inbox.logs_dir / "audit.jsonl").read_text()
+    runs = build_report(inbox.logs_dir)["flow_runs"]
+    assert runs["by_flow"] == {"demo/add_source": 1}
+    assert runs["list"][0]["params"]["name"] == "a.txt"
+
+
+@pytest.mark.parametrize("value", ["../x", "/etc", "a/b", ".git", "''", "[sources]", "notes"])
+def test_bad_inbox_is_refused(tmp_path, value):
+    """'notes' is a fine folder name, but it is not private: deny_read does not list it."""
+    (tmp_path / "f.yaml").write_text(
+        f"projects:\n  demo:\n    inbox: {value}\n    deny_read: [sources, .git]\n    flows: {{}}\n")
+    with pytest.raises(ConfigError):
+        load_config(tmp_path / "f.yaml")
+
+
+def test_example_config_accepts_uploaded_articles():
+    proj = load_config(Path(__file__).resolve().parents[2] / "flows.example.yaml")["thesis-monitor"]
+    assert proj.inbox == "sources"
+    good = {"ticker": "BWXT", "price": "141.05", "file": "sources/BWXT_Fool_2026-12-23.txt"}
+    assert build_steps(proj.flows["capture-dry-run"], good)[0][-1] == good["file"]
+    for bad in ("sources/x.py", "data/x.txt", "sources/../llm.txt", "sources/x.txt.py"):
+        with pytest.raises(FlowError):
+            build_steps(proj.flows["capture-dry-run"], good | {"file": bad})
+
+
+def test_add_source_is_offered_as_a_tool(inbox):
+    import asyncio
+
+    from labconnector.server import build_server
+
+    names = {t.name for t in asyncio.run(build_server(inbox).list_tools())}
+    assert "add_source" in names

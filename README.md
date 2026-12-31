@@ -30,6 +30,7 @@ You, anywhere          Anthropic's cloud            Your server (about $6 a mont
 |---|---|
 | Run a flow from `flows.yaml`, with checked parameters | Run a free-form command line |
 | Run flows on a schedule (for example every day at 11:00) | Change your code (code changes go through GitHub) |
+| Save a new text file into one private folder you name (off by default) | Replace or delete a file, or write anywhere else |
 | Show the result of the last run, and read project text files | Show secrets: keys are scrubbed from every output |
 | Keep a log of every run | Read folders you mark private (for example paid research) |
 
@@ -80,6 +81,14 @@ server. To pick up new flows, copy them into `/srv/lab/flows.yaml`, then run
 `lab check`, `lab restart`, and `lab project-setup thesis-monitor` if the
 project's setup steps changed (Module 3 adds one, which installs
 `requirements-retrieval.txt`).
+
+### Let Claude upload articles (optional)
+
+Add `inbox: sources` to a project to switch on the `add_source` tool. You can then
+paste an article into a chat, from a phone too, and Claude saves it for a flow to
+read. It creates new `.txt` files in that one folder and can do nothing else there.
+The folder must also be listed under `deny_read`, and should be in your project's
+`.gitignore`.
 
 ## Everyday upkeep
 

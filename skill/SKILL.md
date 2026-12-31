@@ -14,7 +14,7 @@ Source and documentation: https://github.com/psachdev/funaibuddy-lab
 ## Using the connector
 
 Tools (their names carry the connector's prefix): `lab_status`, `list_flows`,
-`run_flow`, `job_result`, `last_run`, `list_files`, `read_file`, `security_report`.
+`run_flow`, `job_result`, `last_run`, `list_files`, `read_file`, `add_source`, `security_report`.
 
 1. If you have not this conversation, call `list_flows`. Never guess a flow name or parameter.
 2. Run with `run_flow(project, flow, params)`. If the answer has `status: "running"`,
@@ -22,6 +22,10 @@ Tools (their names carry the connector's prefix): `lab_status`, `list_flows`,
 3. Report the result in plain English: what ran, whether it worked, the lines that matter.
    Quote exact numbers from the output; do not round or restate them from memory.
 4. For "what did last night's run say?", use `last_run`, not a new run.
+5. To give a flow an article the owner pasted or attached, call `add_source(project, name, text)`,
+   then run the flow with the path it returns. Name files `TICKER_Source_What-it-is_YYYY-MM-DD.txt`.
+   Leave out page headers and personal details such as account balances. Uploads cannot be
+   replaced: to correct one, save it under a new name.
 
 Rules:
 - A flow marked as saving or appending data changes the owner's records. Run the
